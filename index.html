@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D ev turu</title>
+<meta name="claude:search" content="Bir kat planından üretilmiş, içinde birinci şahıs bakışıyla W A S D tuşlarıyla yürünebilen eşyalı 3D ev modeli. İki yatak odası, koridor, giyinme odası, hol, salon ve banyo var; kapılar açılıp kapanır, ışıklar yakılır, kuşbakışı görünüme geçilir. Sanal tur, mimari görselleştirme, ilk şahıs ev gezintisi.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--panel:rgba(18,20,24,.82);--ink:#f5f2ec;--mute:#b9b4ab;--acc:#f39a2b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#cfe3ef;color:var(--ink);font:15px/1.45 Outfit,system-ui,sans-serif}
+canvas#view{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
+.card{position:fixed;background:var(--panel);border-radius:12px;padding:10px 14px;backdrop-filter:blur(6px)}
+#room{top:12px;left:12px;max-width:calc(100vw - 230px)}
+#room b{display:block;font-size:22px;font-weight:600;line-height:1.1}
+#room span{color:var(--mute);font-size:14px}
+#mapbox{top:12px;right:12px;padding:8px}
+#map{display:block;width:176px;height:144px;cursor:pointer}
+#mapbox small{display:block;color:var(--mute);font-size:13px;text-align:center;margin-top:2px}
+#help{bottom:12px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;width:max-content;max-width:calc(100vw - 24px);font-size:13px;color:var(--mute)}
+kbd{font:600 12px Outfit,sans-serif;color:var(--ink);background:#3a3d44;border-radius:5px;padding:1px 6px;margin-right:3px}
+#cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.5);pointer-events:none}
+#tip{position:fixed;left:50%;top:calc(50% + 18px);transform:translateX(-50%);background:var(--panel);border-radius:8px;padding:5px 10px;font-size:14px;pointer-events:none;white-space:nowrap;display:none}
+#tip i{font-style:normal;color:var(--acc)}
+#hint{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);background:var(--acc);color:#1b1206;font-weight:600;border-radius:8px;padding:6px 12px;font-size:14px;display:none;pointer-events:none}
+.lbl{position:fixed;transform:translate(-50%,-50%);background:var(--panel);border-radius:6px;padding:2px 8px;font-size:13px;white-space:nowrap;pointer-events:none;display:none;text-align:center;line-height:1.25}
+.lbl small{color:var(--acc)}
+#start{position:fixed;inset:0;display:grid;place-items:center;background:rgba(12,14,18,.55);padding:16px}
+#start .box{background:#16181d;border-radius:16px;padding:26px 28px;max-width:520px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+#start h1{font-size:34px;line-height:1.05;margin:0 0 8px;font-weight:600}
+#start p{margin:0 0 14px;color:var(--mute)}
+#rooms{display:grid;gap:5px;margin:0 0 18px;padding:0;list-style:none}
+#rooms li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;font-size:14px;position:relative;padding:3px 8px;border-radius:6px;overflow:hidden}
+#rooms li::before{content:"";position:absolute;inset:0;width:var(--w);background:rgba(243,154,43,.18);z-index:0}
+#rooms li span{position:relative}
+#rooms li span+span{color:var(--mute)}
+#go{font:600 17px Outfit,sans-serif;background:var(--acc);color:#1b1206;border:0;border-radius:10px;padding:0 22px;height:48px;cursor:pointer;width:100%}
+#go:focus-visible,button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#pad{position:fixed;left:14px;bottom:60px;display:none;grid-template-columns:repeat(3,52px);gap:6px}
+#pad button{height:52px;border:0;border-radius:10px;background:var(--panel);color:var(--ink);font-size:20px;touch-action:none}
+#pad .e{grid-column:3;grid-row:1;font-size:14px;font-weight:600}
+#err{position:fixed;inset:0;display:none;place-items:center;background:#16181d;padding:20px;text-align:center}
+@media(pointer:coarse){#pad{display:grid}#help{display:none}}
+@media(max-width:600px){#room b{font-size:18px}#map{width:132px;height:108px}}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="room" class="card"><b>Salon</b><span>Yükleniyor…</span></div>
+<div id="mapbox" class="card"><canvas id="map" width="352" height="288"></canvas><small>Odaya gitmek için tıkla</small></div>
+<div id="cross"></div>
+<div id="tip"></div>
+<div id="hint"></div>
+<div id="help" class="card">
+  <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>yürü</span>
+  <span><kbd>Fare</kbd>bak</span>
+  <span><kbd>Shift</kbd>koş</span>
+  <span><kbd>E</kbd>kapı</span>
+  <span><kbd>L</kbd>ışıklar</span>
+  <span><kbd>V</kbd>kuşbakışı</span>
+  <span><kbd>Esc</kbd>fareyi bırak</span>
+</div>
+<div id="pad">
+  <button data-k="KeyW" style="grid-column:2">▲</button>
+  <button data-k="KeyE" class="e">Kapı</button>
+  <button data-k="ArrowLeft" style="grid-row:2">◀</button>
+  <button data-k="KeyS" style="grid-row:2">▼</button>
+  <button data-k="ArrowRight" style="grid-row:2">▶</button>
+</div>
+<div id="start">
+  <div class="box">
+    <h1>Evin içinde gezin</h1>
+    <p>Kat planından birebir ölçüyle kuruldu: 10 × 8 m, yaklaşık 80 m². Her oda eşyalı; kapıları açıp kapatabilir, ışıkları yakabilirsiniz.</p>
+    <ul id="rooms"></ul>
+    <button id="go">Gezmeye başla</button>
+  </div>
+</div>
+<div id="err"><p>3D kütüphanesi yüklenemedi. Sayfayı yenileyin.</p></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+if(typeof THREE==='undefined'){document.getElementById('err').style.display='grid'}else{
+
+const H=2.7,TE=0.25,TI=0.12,R=0.25,EYE=1.6;
+const $=id=>document.getElementById(id);
+const fmt=v=>v.toLocaleString('tr-TR',{maximumFractionDigits:2});
+
+/* ---------- Plan verisi (metre, x: batı→doğu, z: kuzey→güney) ---------- */
+const rooms=[
+ {n:'Yatak odası',d:'çift kişilik',x0:0,z0:0,x1:4,z1:4,fl:'wood',tint:0xffffff,sp:[3.3,3.0]},
+ {n:'Koridor',x0:4,z0:0,x1:5.2,z1:5,fl:'wood',tint:0xf4e6d4,sp:[4.6,2.5]},
+ {n:'Yatak odası',d:'tek kişilik',x0:5.2,z0:0,x1:10,z1:4,fl:'wood',tint:0xfff4e6,sp:[7.2,3.0]},
+ {n:'Giyinme odası',x0:0,z0:4,x1:4,z1:5,fl:'wood',tint:0xf4e6d4,sp:[3.45,4.4]},
+ {n:'Hol',x0:5.2,z0:4,x1:10,z1:5,fl:'wood',tint:0xf4e6d4,sp:[7.3,4.5]},
+ {n:'Salon',x0:0,z0:5,x1:7.5,z1:8,fl:'wood',tint:0xfbeedd,sp:[6.5,6.6]},
+ {n:'Banyo',x0:7.5,z0:5,x1:10,z1:8,fl:'tile',tint:0xffffff,sp:[8.3,6.3]}
+];
+// [eksen, sabit koordinat, başlangıç, bitiş, kalınlık, açıklıklar [a,b,denizlik,üst]]  denizlik 0 = kapı
+const walls=[
+ ['x',0,0,10,TE,[[1.3,2.6,1,2.2],[6.9,8.2,1,2.2]]],
+ ['x',8,0,10,TE,[[3.2,4.2,.9,2.2],[6.1,7.0,0,2.1],[8.9,9.5,1.6,2.2]]],
+ ['z',0,0,8,TE,[[1.2,2.6,1,2.2],[5.8,7.2,.9,2.2]]],
+ ['z',10,0,8,TE,[[1.6,2.9,1,2.2]]],
+ ['z',4,0,5,TI,[[4.1,4.9,0,2.1]]],
+ ['z',5.2,0,5,TI,[[4.1,4.9,0,2.1]]],
+ ['x',4,0,4,TI,[[3.0,3.9,0,2.1]]],
+ ['x',4,5.2,10,TI,[[5.35,6.25,0,2.1]]],
+ ['x',5,0,4,TI,[]],
+ ['x',5,5.2,10,TI,[[7.7,8.5,0,2.1]]],
+ ['z',7.5,5,8,TI,[]]
+];
+// kapılar: eksen, sabit, menteşe a, b, açılma yönü (+1: x-duvarında kuzeye, z-duvarında doğuya), başta açık mı
+const doorDefs=[
+ {n:'Giyinme odası kapısı',ax:'z',f:4,a:4.1,b:4.9,sw:-1,open:1,t:TI},
+ {n:'Hol kapısı',ax:'z',f:5.2,a:4.1,b:4.9,sw:1,open:1,t:TI},
+ {n:'Yatak odası kapısı',ax:'x',f:4,a:3.0,b:3.9,sw:1,open:1,t:TI},
+ {n:'Yatak odası kapısı',ax:'x',f:4,a:5.35,b:6.25,sw:1,open:1,t:TI},
+ {n:'Banyo kapısı',ax:'x',f:5,a:7.7,b:8.5,sw:-1,open:1,t:TI},
+ {n:'Giriş kapısı',ax:'x',f:8,a:6.1,b:7.0,sw:1,open:0,t:TE}
+];
+
+/* ---------- Oda listesi (giriş ekranı) ---------- */
+const maxA=Math.max(...rooms.map(r=>(r.x1-r.x0)*(r.z1-r.z0)));
+$('rooms').innerHTML=rooms.map(r=>{const w=r.x1-r.x0,d=r.z1-r.z0,a=w*d;return `<li style="--w:${a/maxA*100}%"><span>${r.n}${r.d?' · '+r.d:''}</span><span>${fmt(w)} × ${fmt(d)} m · ${fmt(a)} m²</span></li>`}).join('');
+
+/* ---------- Sahne ---------- */
+const cv=$('view');
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
+const scene=new THREE.Scene();
+const sky=new THREE.Color(0xcfe3ef),night=new THREE.Color(0x1d2433);
+scene.background=sky.clone();
+const camera=new THREE.PerspectiveCamera(70,1,0.05,120);
+camera.rotation.order='YXZ';
+
+function mkTex(draw,s=256){const c=document.createElement('canvas');c.width=c.height=s;draw(c.getContext('2d'),s);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.encoding=THREE.sRGBEncoding;t.anisotropy=renderer.capabilities.getMaxAnisotropy();return t}
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const woodTex=mkTex((g,s)=>{g.fillStyle='#a8784a';g.fillRect(0,0,s,s);const n=5,h=s/n;for(let i=0;i<n;i++){const off=rnd()*s;for(let k=-2;k<2;k++){const l=150+rnd()*30|0;g.fillStyle=`rgb(${l+40},${l-5},${l-55})`;g.fillRect(off+k*s*.7,i*h,s*.7,h)}
+ g.strokeStyle='rgba(80,45,20,.18)';for(let j=0;j<6;j++){g.beginPath();const y=i*h+rnd()*h;g.moveTo(0,y);g.bezierCurveTo(s/3,y+rnd()*6-3,2*s/3,y+rnd()*6-3,s,y);g.stroke()}
+ g.fillStyle='rgba(60,35,15,.55)';g.fillRect(0,i*h,s,1.5);g.fillRect(off%s,i*h,1.5,h)}});
+const tileTex=mkTex((g,s)=>{g.fillStyle='#d9dde0';g.fillRect(0,0,s,s);const n=4,c=s/n;for(let i=0;i<n;i++)for(let j=0;j<n;j++){const l=228+rnd()*14|0;g.fillStyle=`rgb(${l},${l+2},${l+4})`;g.fillRect(i*c+2,j*c+2,c-4,c-4)}});
+const grassTex=mkTex((g,s)=>{g.fillStyle='#8aa873';g.fillRect(0,0,s,s);for(let i=0;i<2500;i++){const l=rnd();g.fillStyle=`rgba(${60+l*60|0},${110+l*50|0},${50+l*30|0},.5)`;g.fillRect(rnd()*s,rnd()*s,2,3)}});
+
+const mats={};
+const M=(c,o={})=>{const k=c+JSON.stringify(o);return mats[k]||(mats[k]=new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.8,metalness:0},o)))};
+const C={wall:M(0xf1ece4,{roughness:.95}),woodD:M(0x6b4a32,{roughness:.6}),woodL:M(0xc0915e,{roughness:.6}),oak:M(0xd9a55b,{roughness:.55}),white:M(0xf4f2ee,{roughness:.5}),
+ purple:M(0x7d5ba6),purpleL:M(0x9a7cc2),orange:M(0xf0a040),blue:M(0x5b86b5),sheet:M(0xfbf8f2),black:M(0x1e1f22,{roughness:.3}),metal:M(0x9aa0a6,{metalness:.7,roughness:.3}),
+ ceramic:M(0xffffff,{roughness:.15}),green:M(0x4f8a4a),pot:M(0xb5653f),rug1:M(0xc9b8a0,{roughness:1}),rug2:M(0x7f97b0,{roughness:1}),rug3:M(0xd8c39a,{roughness:1}),
+ glass:new THREE.MeshStandardMaterial({color:0xbfe3ff,transparent:true,opacity:.28,roughness:.05,metalness:.1,depthWrite:false}),
+ mirror:M(0xdfe9ee,{metalness:.9,roughness:.05}),art1:M(0x3f6f8f),art2:M(0xe0b04a),lamp:new THREE.MeshStandardMaterial({color:0xfff6e0,emissive:0xffe2a8,emissiveIntensity:1})};
+
+const box=(w,h,d,m)=>new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+// köşeden kutu: (x0,y0,z0) en küçük köşe
+function B(p,x0,y0,z0,w,h,d,m){const o=box(w,h,d,m);o.position.set(x0+w/2,y0+h/2,z0+d/2);p.add(o);return o}
+
+const solids=[];
+const addSolid=(x0,x1,z0,z1)=>solids.push({x0:Math.min(x0,x1),x1:Math.max(x0,x1),z0:Math.min(z0,z1),z1:Math.max(z0,z1)});
+
+/* ---------- Zemin, tavan, dış ---------- */
+function plane(w,d,mat,uvs){const g=new THREE.PlaneGeometry(w,d);if(uvs){const a=g.attributes.uv;for(let i=0;i<a.count;i++)a.setXY(i,a.getX(i)*w*uvs,a.getY(i)*d*uvs)}const m=new THREE.Mesh(g,mat);m.rotation.x=-Math.PI/2;return m}
+const ground=plane(80,80,M(0xffffff,{map:grassTex,roughness:1}),0.5);ground.position.set(5,-0.02,4);scene.add(ground);
+const path=plane(1.1,4,M(0xb9b1a4,{roughness:1}));path.position.set(6.55,-0.01,10.1);scene.add(path);
+const base=plane(10.25,8.25,M(0x8c8378));base.position.set(5,-0.005,4);scene.add(base);
+for(const r of rooms){const w=r.x1-r.x0,d=r.z1-r.z0;const m=plane(w,d,M(r.tint,{map:r.fl==='tile'?tileTex:woodTex,roughness:r.fl==='tile'?.35:.6}),r.fl==='tile'?2:1);m.position.set((r.x0+r.x1)/2,0.002,(r.z0+r.z1)/2);scene.add(m)}
+const ceil=plane(10.25,8.25,M(0xfaf8f4,{side:THREE.DoubleSide}));ceil.rotation.x=Math.PI/2;ceil.position.set(5,H,4);scene.add(ceil);
+
+/* ---------- Duvarlar ---------- */
+for(const [ax,f,a0,b0,t,ops] of walls){
+ const a=a0-t/2,b=b0+t/2;
+ const piece=(s,e,y0,y1,m=C.wall,th=t)=>{if(e-s<1e-3||y1-y0<1e-3)return;const L=e-s,o=box(ax==='x'?L:th,y1-y0,ax==='x'?th:L,m);o.position.set(ax==='x'?(s+e)/2:f,(y0+y1)/2,ax==='x'?f:(s+e)/2);scene.add(o)};
+ let cur=a,solidFrom=a;
+ for(const [oa,ob,sill,top] of ops.slice().sort((p,q)=>p[0]-q[0])){
+  piece(cur,oa,0,H);
+  if(sill>0){piece(oa,ob,0,sill);piece(oa,ob,sill+.03,top,C.glass,.02);piece(oa-.04,ob+.04,sill,sill+.03,C.white,t+.06);
+   for(const x of [oa,ob-.04])piece(x,x+.04,sill,top,C.white,t+.02);piece(oa,ob,top-.04,top,C.white,t+.02)}
+  else{addSeg(solidFrom,oa);solidFrom=ob}
+  piece(oa,ob,top,H);cur=ob}
+ piece(cur,b,0,H);addSeg(solidFrom,b);
+ function addSeg(s,e){if(e-s<1e-3)return;ax==='x'?addSolid(s,e,f-t/2,f+t/2):addSolid(f-t/2,f+t/2,s,e)}
+}
+
+/* ---------- Kapılar ---------- */
+const doors=doorDefs.map(d=>{
+ const w=d.b-d.a,g=new THREE.Group();
+ g.position.set(d.ax==='x'?d.a:d.f,0,d.ax==='x'?d.f:d.a);
+ const leaf=box(w-.02,2.06,.045,d.n==='Giriş kapısı'?C.woodD:C.white);leaf.position.set(w/2,1.03,0);g.add(leaf);
+ for(const s of [-1,1]){const h=box(.12,.025,.025,C.metal);h.position.set(w-.12,1.0,s*.045);g.add(h)}
+ scene.add(g);
+ // kasa
+ const fr=(s,e,y0,y1)=>{const L=e-s,o=box(d.ax==='x'?L:d.t+.04,y1-y0,d.ax==='x'?d.t+.04:L,C.white);o.position.set(d.ax==='x'?(s+e)/2:d.f,(y0+y1)/2,d.ax==='x'?d.f:(s+e)/2);scene.add(o)};
+ fr(d.a-.05,d.a,0,2.15);fr(d.b,d.b+.05,0,2.15);fr(d.a-.05,d.b+.05,2.1,2.15);
+ const base=d.ax==='x'?0:-Math.PI/2;
+ const sol=d.ax==='x'?{x0:d.a,x1:d.b,z0:d.f-d.t/2,z1:d.f+d.t/2}:{x0:d.f-d.t/2,x1:d.f+d.t/2,z0:d.a,z1:d.b};
+ const c=d.ax==='x'?[(d.a+d.b)/2,d.f]:[d.f,(d.a+d.b)/2];
+ return Object.assign({},d,{g,base,cur:d.open,sol,c,leaf})});
+
+/* ---------- Eşyalar ---------- */
+const furn=[];
+function item(name,dim,fn,solid=true){const g=new THREE.Group();g.userData={name,dim};fn(g);scene.add(g);furn.push(g);
+ if(solid){const bb=new THREE.Box3().setFromObject(g);addSolid(bb.min.x,bb.max.x,bb.min.z,bb.max.z)}}
+function legs(g,x0,z0,w,d,h,m,s=.05){for(const [x,z] of [[x0,z0],[x0+w-s,z0],[x0,z0+d-s],[x0+w-s,z0+d-s]])B(g,x,0,z,s,h,s,m)}
+function chair(g,x,z,rot,m=C.oak,seat=C.oak){const c=new THREE.Group();c.position.set(x,0,z);c.rotation.y=rot;
+ B(c,-.21,.43,-.21,.42,.04,.42,seat);legs(c,-.21,-.21,.42,.42,.43,m,.04);B(c,-.21,.47,-.21,.42,.45,.04,m);g.add(c)}
+function rug(name,x0,z0,w,d,m){item(name,`${fmt(w)} × ${fmt(d)} m`,g=>B(g,x0,0,z0,w,.012,d,m),false)}
+function bed(g,x0,z0,w,l,duvet){B(g,x0,0,z0,w,.3,l,C.woodD);B(g,x0+.03,.3,z0+.08,w-.06,.2,l-.1,C.sheet);
+ B(g,x0,0,z0,w,.95,.07,C.woodD);B(g,x0-.01,.27,z0+.62,w+.02,.27,l-.63,duvet);
+ const pw=w>1.3?(w-.3)/2:w-.24;for(let i=0;i<(w>1.3?2:1);i++)B(g,x0+.12+i*(pw+.06),.5,z0+.13,pw,.12,.38,C.sheet)}
+function plant(x,z,s=1){item('Saksı bitkisi','ø 0,4 m',g=>{const p=new THREE.Mesh(new THREE.CylinderGeometry(.16*s,.12*s,.35*s,16),C.pot);p.position.set(x,.175*s,z);g.add(p);
+ for(let i=0;i<5;i++){const l=new THREE.Mesh(new THREE.SphereGeometry(.18*s,10,8),C.green);l.position.set(x+Math.cos(i*1.3)*.1*s,(.55+i*.1)*s,z+Math.sin(i*1.3)*.1*s);l.scale.y=1.4;g.add(l)}})}
+function frame(x0,y0,z0,w,h,d,m){item('Tablo',`${fmt(Math.max(w,d))} × ${fmt(h)} m`,g=>{B(g,x0,y0,z0,w,h,d,C.woodD);const i=box(Math.max(w-.06,.01),h-.06,Math.max(d-.06,.01),m);i.position.set(x0+w/2+(w<.05?(x0<5?.01:-.01):0),y0+h/2,z0+d/2+(d<.05?(z0<4?.01:-.01):0));g.add(i)},false)}
+
+// Yatak odası (çift kişilik) 0–4 × 0–4
+item('Çift kişilik yatak','1,6 × 2,0 m',g=>bed(g,.75,.13,1.6,2.0,C.orange));
+item('Komodin','0,45 × 0,4 m',g=>{B(g,.25,0,.13,.45,.5,.4,C.woodL);B(g,.4,.5,.25,.15,.25,.15,C.lamp)});
+item('Komodin','0,45 × 0,4 m',g=>{B(g,2.4,0,.13,.45,.5,.4,C.woodL);B(g,2.55,.5,.25,.15,.25,.15,C.lamp)});
+item('Gardırop','1,0 × 0,6 m',g=>{B(g,2.92,0,.13,1.0,2.1,.6,C.woodL);B(g,3.41,.15,.735,.02,1.8,.01,C.woodD);for(const x of [3.33,3.47])B(g,x,1.0,.74,.02,.2,.03,C.metal)});
+item('Makyaj masası','0,45 × 1,0 m',g=>{B(g,.13,.72,2.8,.45,.04,1.0,C.white);legs(g,.13,2.8,.45,1.0,.72,C.white);B(g,.13,1.0,3.05,.02,.7,.5,C.mirror)});
+item('Puf','ø 0,4 m',g=>B(g,.75,0,3.1,.4,.42,.4,C.purpleL));
+rug('Halı',.45,1.4,2.2,1.5,C.rug1);
+
+// Koridor 4–5,2 × 0–5
+plant(4.6,.45);
+rug('Yolluk',4.3,.9,.6,3.0,C.rug3);
+frame(4.06,1.25,1.4,.02,.6,.9,C.art1);
+
+// Yatak odası (tek kişilik) 5,2–10 × 0–4
+item('Tek kişilik yatak','1,2 × 2,0 m',g=>bed(g,6.4,.13,1.2,2.0,C.blue));
+item('Komodin','0,45 × 0,4 m',g=>{B(g,7.7,0,.13,.45,.5,.4,C.woodL);B(g,7.85,.5,.25,.15,.25,.15,C.lamp)});
+item('Gardırop','0,6 × 1,5 m',g=>{B(g,5.27,0,.3,.6,2.1,1.5,C.white);B(g,5.87,.15,1.04,.01,1.8,.02,C.woodD);for(const z of [.98,1.1])B(g,5.875,1.0,z,.03,.2,.02,C.metal)});
+item('Çalışma masası','0,55 × 1,2 m',g=>{B(g,9.32,.72,1.65,.55,.04,1.2,C.oak);legs(g,9.32,1.65,.55,1.2,.72,C.black,.04);B(g,9.55,.76,2.0,.25,.02,.35,C.black);B(g,9.75,.78,2.05,.03,.25,.3,C.black)});
+item('Sandalye','0,42 × 0,42 m',g=>chair(g,9.0,2.25,Math.PI/2,C.black,C.blue));
+item('Kitaplık','1,2 × 0,3 m',g=>{B(g,8.6,0,.13,1.2,1.8,.3,C.woodL);const cols=[C.blue,C.orange,C.art1,C.purple,C.green,C.art2];for(let s=0;s<4;s++){B(g,8.6,.42*s+.1,.14,1.2,.02,.3,C.woodD);for(let i=0;i<8;i++)B(g,8.66+i*.13,.42*s+.12,.18,.1,.25+((i*7+s)%4)*.03,.22,cols[(i+s)%6])}});
+rug('Halı',6.2,2.3,1.6,1.2,C.rug2);
+
+// Giyinme odası 0–4 × 4–5
+item('Gömme dolap','2,8 × 0,35 m',g=>{B(g,.08,0,4.58,2.8,2.3,.35,C.woodL);for(let i=1;i<4;i++)B(g,.08+i*.7,.1,4.575,.01,2.1,.01,C.woodD)});
+item('Boy aynası','0,5 × 1,6 m',g=>B(g,.08,.2,4.08,.03,1.6,.48,C.mirror),false);
+
+// Hol 5,2–10 × 4–5
+item('Ayakkabılık','0,4 × 0,8 m',g=>{B(g,9.47,0,4.12,.4,.85,.8,C.woodD);plantSmall(g,9.67,.85,4.3)});
+function plantSmall(g,x,y,z){const p=new THREE.Mesh(new THREE.CylinderGeometry(.06,.05,.12,12),C.pot);p.position.set(x,y+.06,z);g.add(p);const l=new THREE.Mesh(new THREE.SphereGeometry(.09,10,8),C.green);l.position.set(x,y+.18,z);g.add(l)}
+item('Vestiyer','0,6 m',g=>{B(g,8.6,1.6,4.07,.7,.06,.04,C.woodD);for(let i=0;i<4;i++)B(g,8.65+i*.18,1.45,4.07,.03,.15,.1,C.metal)},false);
+frame(9.86,1.3,4.15,.02,.6,.7,C.art2);
+rug('Paspas',6.5,4.2,1.5,.6,C.rug3);
+
+// Salon 0–7,5 × 5–8
+item('Kanepe','2,1 × 0,9 m',g=>{B(g,1.0,0,5.15,2.1,.42,.9,C.purple);B(g,1.0,0,5.15,2.1,.85,.2,C.purple);B(g,1.0,0,5.15,.18,.62,.9,C.purple);B(g,2.92,0,5.15,.18,.62,.9,C.purple);
+ for(let i=0;i<3;i++)B(g,1.2+i*.58,.42,5.36,.56,.1,.66,C.purpleL);B(g,1.25,.5,5.37,.35,.3,.1,C.orange);B(g,2.5,.5,5.37,.35,.3,.1,C.art2)});
+item('Berjer','0,75 × 0,75 m',g=>{B(g,3.25,0,5.25,.75,.42,.75,C.purple);B(g,3.25,0,5.25,.75,.85,.17,C.purple);B(g,3.25,0,5.25,.14,.6,.75,C.purple);B(g,3.86,0,5.25,.14,.6,.75,C.purple);B(g,3.39,.42,5.42,.47,.08,.55,C.purpleL)});
+item('Orta sehpa','1,1 × 0,55 m',g=>{B(g,1.5,.38,6.65,1.1,.05,.55,C.oak);legs(g,1.52,6.67,1.06,.51,.38,C.woodD);B(g,1.75,.43,6.8,.3,.04,.22,C.art1)});
+item('TV ünitesi','1,8 × 0,4 m',g=>{B(g,1.15,0,7.47,1.8,.5,.4,C.woodD);B(g,1.95,.5,7.7,.2,.03,.12,C.black);B(g,2.03,.53,7.74,.04,.1,.03,C.black);B(g,1.45,.63,7.74,1.2,.7,.04,C.black)});
+rug('Halı',1.1,6.35,2.0,1.25,C.rug2);
+item('Yemek masası','1,25 × 0,8 m',g=>{B(g,4.45,.72,6.3,1.25,.04,.8,C.oak);legs(g,4.5,6.35,1.15,.7,.72,C.woodD,.06);B(g,4.95,.76,6.6,.3,.02,.2,C.white)});
+for(const [x,z,r] of [[4.78,6.02,0],[5.42,6.02,0],[4.78,7.38,Math.PI],[5.42,7.38,Math.PI]])item('Sandalye','0,42 × 0,42 m',g=>chair(g,x,z,r));
+plant(.38,5.4,1.2);
+item('Lambader','ø 0,35 m',g=>{B(g,3.97,0,7.47,.3,.03,.3,C.black);B(g,4.1,0,7.6,.03,1.5,.03,C.black);const s=new THREE.Mesh(new THREE.CylinderGeometry(.13,.18,.25,16,1,true),C.lamp);s.position.set(4.115,1.55,7.615);g.add(s)});
+item('Konsol','0,35 × 1,0 m',g=>{B(g,7.08,0,5.3,.35,.8,1.0,C.white);plantSmall(g,7.25,.8,5.5)});
+frame(.07,1.3,6.0,.02,.7,1.0,C.art2);
+
+// Banyo 7,5–10 × 5–8
+item('Klozet','0,38 × 0,7 m',g=>{B(g,9.22,0,5.73,.45,.4,.38,C.ceramic);B(g,9.2,.4,5.72,.47,.03,.4,C.white);B(g,9.67,.25,5.7,.2,.55,.44,C.ceramic)});
+item('Lavabo dolabı','0,5 × 0,8 m',g=>{B(g,9.37,0,6.85,.5,.8,.8,C.white);B(g,9.35,.8,6.83,.53,.06,.84,C.ceramic);B(g,9.74,.86,7.2,.03,.18,.03,C.metal);B(g,9.6,1.02,7.2,.17,.025,.025,C.metal);B(g,9.85,1.15,6.9,.02,.75,.7,C.mirror)});
+item('Duş kabini','1,0 × 0,95 m',g=>{B(g,7.57,0,6.98,1.0,.07,.94,C.ceramic);B(g,7.57,.07,6.97,1.0,1.95,.02,C.glass);B(g,8.55,.07,6.98,.02,1.95,.47,C.glass);
+ B(g,7.6,1.9,7.85,.04,.04,.04,C.metal);B(g,7.62,1.88,7.6,.3,.02,.3,C.metal)});
+item('Havluluk','0,6 m',g=>{B(g,8.9,1.1,7.82,.6,.03,.04,C.metal);B(g,8.95,.7,7.8,.5,.42,.04,C.orange)},false);
+rug('Banyo paspası',8.6,6.3,.5,.8,C.rug2);
+
+/* ---------- Işıklar ---------- */
+const hemi=new THREE.HemisphereLight(0xffffff,0x6f6252,.5);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff1dd,.35);sun.position.set(8,12,14);scene.add(sun);
+const lampDisks=[];const lamps=rooms.map(r=>{const x=(r.x0+r.x1)/2,z=(r.z0+r.z1)/2,l=new THREE.PointLight(0xffd9a0,.45,7,1.6);l.position.set(x,H-.35,z);scene.add(l);
+ const d=new THREE.Mesh(new THREE.CylinderGeometry(.18,.18,.04,20),C.lamp);d.position.set(x,H-.02,z);scene.add(d);lampDisks.push(d);return l});
+let lights=true;
+function setLights(on){lights=on;for(const l of lamps)l.intensity=on?.45:0;C.lamp.emissiveIntensity=on?1:.05}
+
+/* ---------- Oyuncu ---------- */
+const P={x:6.6,z:7.1};let yaw=1.15,pitch=-.05,top=false,bob=0;
+const marker=new THREE.Mesh(new THREE.ConeGeometry(.22,.55,12),M(0xf39a2b,{emissive:0xf39a2b,emissiveIntensity:.5}));marker.rotation.x=-Math.PI/2;marker.visible=false;
+const mg=new THREE.Group();mg.add(marker);scene.add(mg);
+
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+function collide(){
+ const list=solids.concat(doors.filter(d=>!d.open).map(d=>d.sol));
+ for(let it=0;it<3;it++)for(const b of list){const cx=clamp(P.x,b.x0,b.x1),cz=clamp(P.z,b.z0,b.z1);const dx=P.x-cx,dz=P.z-cz,d2=dx*dx+dz*dz;
+  if(d2<R*R){if(d2>1e-10){const d=Math.sqrt(d2),k=(R-d)/d;P.x+=dx*k;P.z+=dz*k}else{const o=[[b.x0-R-P.x,0],[b.x1+R-P.x,0],[0,b.z0-R-P.z],[0,b.z1+R-P.z]].sort((p,q)=>Math.abs(p[0]+p[1])-Math.abs(q[0]+q[1]))[0];P.x+=o[0];P.z+=o[1]}}}
+ P.x=clamp(P.x,-8,18);P.z=clamp(P.z,-8,16)}
+
+const roomAt=(x,z)=>rooms.find(r=>x>=r.x0&&x<=r.x1&&z>=r.z0&&z<=r.z1);
+
+/* ---------- Girdi ---------- */
+const K={};
+const prevent=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space']);
+addEventListener('keydown',e=>{if(prevent.has(e.code))e.preventDefault();if(e.repeat)return;K[e.code]=1;
+ if(e.code==='KeyE')toggleDoor();if(e.code==='KeyL')setLights(!lights);if(e.code==='KeyV')setTop(!top)});
+addEventListener('keyup',e=>{K[e.code]=0});
+addEventListener('blur',()=>{for(const k in K)K[k]=0});
+let locked=false,drag=null,mouse={x:0,y:0};
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===cv;cv.style.cursor=locked?'none':'grab'});
+function look(dx,dy,s){yaw-=dx*s;pitch=clamp(pitch-dy*s,-1.4,1.4)}
+document.addEventListener('mousemove',e=>{if(locked&&!top)look(e.movementX,e.movementY,.0022)});
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,id:e.pointerId};try{cv.setPointerCapture(e.pointerId)}catch(_){}
+ if(e.pointerType==='mouse'&&!top&&!locked){try{const r=cv.requestPointerLock();r&&r.catch&&r.catch(()=>{})}catch(_){}}});
+cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect();mouse.x=(e.clientX-r.left)/r.width*2-1;mouse.y=-(e.clientY-r.top)/r.height*2+1;
+ if(drag&&!locked&&!top){look(e.clientX-drag.x,e.clientY-drag.y,.005);drag.x=e.clientX;drag.y=e.clientY}});
+const endDrag=()=>{drag=null};cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+for(const b of document.querySelectorAll('#pad button')){const k=b.dataset.k;
+ b.addEventListener('pointerdown',e=>{e.preventDefault();if(k==='KeyE')toggleDoor();else K[k]=1});
+ for(const ev of ['pointerup','pointerleave','pointercancel'])b.addEventListener(ev,()=>{K[k]=0})}
+$('go').addEventListener('click',()=>{$('start').style.display='none';cv.focus?.();if(matchMedia('(pointer:fine)').matches){try{const r=cv.requestPointerLock();r&&r.catch&&r.catch(()=>{})}catch(_){}}});
+cv.tabIndex=0;
+
+function nearDoor(){let best=null,bd=1.7;for(const d of doors){const dd=Math.hypot(P.x-d.c[0],P.z-d.c[1]);if(dd<bd){bd=dd;best=d}}return best}
+function toggleDoor(){const d=nearDoor();if(!d)return;
+ if(d.open){const b=d.sol;const cx=clamp(P.x,b.x0,b.x1),cz=clamp(P.z,b.z0,b.z1);if(Math.hypot(P.x-cx,P.z-cz)<R)return}
+ d.open=d.open?0:1}
+function setTop(v){top=v;ceil.visible=!v;for(const d of lampDisks)d.visible=!v;marker.visible=v;$('cross').style.display=v?'none':'';if(v&&locked)document.exitPointerLock?.();for(const l of lbls)l.el.style.display=v?'block':'none'}
+
+/* ---------- Oda etiketleri (kuşbakışı) ---------- */
+const lbls=rooms.map(r=>{const el=document.createElement('div');el.className='lbl';const w=r.x1-r.x0,d=r.z1-r.z0;el.innerHTML=`${r.n}<br><small>${fmt(w)} × ${fmt(d)} m · ${fmt(w*d)} m²</small>`;document.body.appendChild(el);return{el,v:new THREE.Vector3((r.x0+r.x1)/2,1.6,(r.z0+r.z1)/2)}});
+
+/* ---------- Mini harita ---------- */
+const mc=$('map'),mx=mc.getContext('2d'),S=32,PAD=16;
+function drawMap(){mx.setTransform(1,0,0,1,0,0);mx.clearRect(0,0,mc.width,mc.height);mx.translate(PAD,PAD);
+ const cur=roomAt(P.x,P.z);
+ for(const r of rooms){mx.fillStyle=r===cur?'rgba(243,154,43,.45)':(r.fl==='tile'?'#59656d':'#6d5a48');mx.fillRect(r.x0*S,r.z0*S,(r.x1-r.x0)*S,(r.z1-r.z0)*S)}
+ for(const g of furn){const b=new THREE.Box3().setFromObject(g);if(b.max.y<.05)continue;mx.fillStyle='rgba(255,255,255,.22)';mx.fillRect(b.min.x*S,b.min.z*S,(b.max.x-b.min.x)*S,(b.max.z-b.min.z)*S)}
+ mx.lineCap='butt';
+ for(const [ax,f,a,b,t,ops] of walls){let cur=a-t/2;const seg=(s,e,col,w)=>{mx.strokeStyle=col;mx.lineWidth=w;mx.beginPath();if(ax==='x'){mx.moveTo(s*S,f*S);mx.lineTo(e*S,f*S)}else{mx.moveTo(f*S,s*S);mx.lineTo(f*S,e*S)}mx.stroke()};
+  for(const [oa,ob,sill] of ops.slice().sort((p,q)=>p[0]-q[0])){seg(cur,oa,'#f1ece4',t*S);if(sill>0)seg(oa,ob,'#8fd0ff',t*S*.6);cur=ob}seg(cur,b+t/2,'#f1ece4',t*S)}
+ for(const d of doors){if(d.open)continue;mx.strokeStyle='#c0915e';mx.lineWidth=3;mx.beginPath();if(d.ax==='x'){mx.moveTo(d.a*S,d.f*S);mx.lineTo(d.b*S,d.f*S)}else{mx.moveTo(d.f*S,d.a*S);mx.lineTo(d.f*S,d.b*S)}mx.stroke()}
+ mx.save();mx.translate(P.x*S,P.z*S);mx.rotate(-yaw);mx.fillStyle='#f39a2b';mx.strokeStyle='#1b1206';mx.lineWidth=2;mx.beginPath();mx.moveTo(0,-11);mx.lineTo(7,7);mx.lineTo(0,3);mx.lineTo(-7,7);mx.closePath();mx.fill();mx.stroke();mx.restore()}
+mc.addEventListener('click',e=>{const r=mc.getBoundingClientRect();const x=((e.clientX-r.left)/r.width*mc.width-PAD)/S,z=((e.clientY-r.top)/r.height*mc.height-PAD)/S;const room=roomAt(x,z);if(room){P.x=room.sp[0];P.z=room.sp[1];collide()}});
+
+/* ---------- Bakılan eşya ---------- */
+const rc=new THREE.Raycaster();let frameN=0,lastRoom='';
+function pick(){rc.setFromCamera(top?mouse:{x:0,y:0},camera);rc.far=top?60:4;const h=rc.intersectObjects(furn,true)[0];const tip=$('tip');
+ if(!h){tip.style.display='none';return}let o=h.object;while(o&&!o.userData.name)o=o.parent;if(!o){tip.style.display='none';return}
+ tip.innerHTML='';tip.append(o.userData.name+' ');const i=document.createElement('i');i.textContent=o.userData.dim;tip.append(i);tip.style.display='block';
+ if(top){const r=cv.getBoundingClientRect();tip.style.left=((mouse.x+1)/2*r.width)+'px';tip.style.top=((1-mouse.y)/2*r.height+18)+'px'}else{tip.style.left='';tip.style.top=''}}
+
+/* ---------- Döngü ---------- */
+const clock=new THREE.Clock(),tmp=new THREE.Vector3();
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05);
+ if(K.ArrowLeft||K.KeyQ)yaw+=1.9*dt;if(K.ArrowRight)yaw-=1.9*dt;
+ let f=(K.KeyW||K.ArrowUp?1:0)-(K.KeyS||K.ArrowDown?1:0),s=(K.KeyD?1:0)-(K.KeyA?1:0);
+ if(f||s){const sp=(K.ShiftLeft||K.ShiftRight?3:1.5)*dt,l=Math.hypot(f,s);f/=l;s/=l;
+  const fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);
+  P.x+=(fx*f+rx*s)*sp;P.z+=(fz*f+rz*s)*sp;collide();bob+=dt*(sp/dt)*5}
+ for(const d of doors){d.cur+=(d.open-d.cur)*Math.min(1,dt*6);d.g.rotation.y=d.base+d.sw*d.cur*Math.PI/2*.95}
+ sceneBg();
+ if(top){const a=camera.aspect,t=Math.tan(35*Math.PI/180),h=Math.max(9/(2*t),11/(2*t*a))+3;camera.position.set(5,h,4+h*.42);camera.lookAt(5,0,4.3);camera.updateMatrixWorld();
+  mg.position.set(P.x,1.2,P.z);mg.rotation.y=yaw;
+  for(const l of lbls){tmp.copy(l.v).project(camera);l.el.style.left=((tmp.x+1)/2*innerWidth)+'px';l.el.style.top=((1-tmp.y)/2*innerHeight)+'px'}}
+ else{camera.position.set(P.x,EYE+Math.sin(bob)*.025,P.z);camera.rotation.set(pitch,yaw,0)}
+ const room=roomAt(P.x,P.z),key=room?room.n+(room.d||''):'out';
+ if(key!==lastRoom){lastRoom=key;const rb=$('room');if(room){const w=room.x1-room.x0,d=room.z1-room.z0;rb.children[0].textContent=room.n+(room.d?' · '+room.d:'');rb.children[1].textContent=`${fmt(w)} × ${fmt(d)} m · ${fmt(w*d)} m²`}else{rb.children[0].textContent='Bahçe';rb.children[1].textContent='Evin dışındasınız'}}
+ const nd=nearDoor(),hint=$('hint');if(nd){hint.textContent=`E · ${nd.n} ${nd.open?'kapat':'aç'}`;hint.style.display='block'}else hint.style.display='none';
+ if(++frameN%5===0)pick();
+ drawMap();renderer.render(scene,camera)}
+let bgOn=null;function sceneBg(){if(bgOn===lights)return;bgOn=lights;scene.background=lights?sky:night;hemi.intensity=lights?.5:.15;sun.intensity=lights?.35:.04}
+
+/* ---------- Durum ---------- */
+const hot=window.claude&&window.claude.hot;
+hot&&hot.snapshot&&hot.snapshot(()=>({x:P.x,z:P.z,yaw,pitch,top,lights,doors:doors.map(d=>d.open)}));
+function start(d){d=d||{};if(typeof d.x==='number'){P.x=d.x;P.z=d.z;yaw=d.yaw||0;pitch=d.pitch||0;if(Array.isArray(d.doors))d.doors.forEach((v,i)=>{if(doors[i]){doors[i].open=v?1:0;doors[i].cur=doors[i].open}});setLights(d.lights!==false);setTop(!!d.top)}
+ loop()}
+hot&&hot.ready?hot.ready(start):start(hot&&hot.data);
+}
+}
+</script>
+</body>
+</html>
